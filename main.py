@@ -7,6 +7,10 @@ from typing import Dict, Optional
 import requests
 from flask import Flask, request, jsonify
 
+# ==========================================
+# DEVELOPER: RAJ MISHRA
+# ==========================================
+
 def change_cookies_fb(cookie_str: str) -> Dict[str, str]:
     result: Dict[str, str] = {}
     if not cookie_str:
@@ -154,8 +158,114 @@ def run_flow(cookies: Dict[str, str], app_id: str) -> Optional[str]:
     frag_params = dict(parse_qsl(frag)) if frag else {}
     return frag_params.get("access_token")
 
+# ==========================================
+# FLASK APP SETUP & HTML FRONTEND
+# ==========================================
 app = Flask(__name__)
 
+# Frontend HTML Page
+HTML_PAGE = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FB Token Extractor - Raj Mishra</title>
+    <style>
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: #f0f2f5; margin: 0; padding: 20px; display: flex; justify-content: center; align-items: center; min-height: 100vh; }
+        .container { background: white; padding: 30px; border-radius: 10px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); width: 100%; max-width: 500px; }
+        h2 { text-align: center; color: #1877f2; margin-bottom: 5px; }
+        p.subtitle { text-align: center; color: #65676b; font-size: 14px; margin-top: 0; margin-bottom: 20px; }
+        label { font-weight: bold; font-size: 14px; color: #1c1e21; display: block; margin-bottom: 5px; }
+        textarea, input[type="text"] { width: 100%; padding: 10px; border: 1px solid #ccd0d5; border-radius: 6px; margin-bottom: 15px; font-size: 14px; resize: vertical; }
+        textarea { height: 100px; }
+        button { width: 100%; padding: 12px; background-color: #1877f2; color: white; border: none; border-radius: 6px; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        button:hover { background-color: #166fe5; }
+        button:disabled { background-color: #9cbef7; cursor: not-allowed; }
+        .result-box { margin-top: 20px; padding: 15px; background: #e7f3ff; border: 1px solid #b3d4ff; border-radius: 6px; display: none; word-wrap: break-word; }
+        .error-box { background: #ffebe9; border-color: #ffc9c9; color: #d8000c; }
+        .token-text { font-family: monospace; font-size: 13px; user-select: all; background: #fff; padding: 10px; border-radius: 4px; border: 1px solid #ccd0d5; margin-top: 5px; display: block; }
+        .footer { text-align: center; margin-top: 20px; font-size: 12px; color: #888; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h2>FB Token Extractor</h2>
+        <p class="subtitle">Developed by <b>Raj Mishra</b></p>
+        
+        <label>Facebook Cookies (c_user, xs, datr)</label>
+        <textarea id="cookieInput" placeholder="c_user=1000...; xs=...; datr=...;"></textarea>
+        
+        <label>App ID</label>
+        <input type="text" id="appIdInput" value="275254692598279" placeholder="Enter App ID">
+        
+        <button id="submitBtn" onclick="getToken()">Get Access Token</button>
+        
+        <div id="resultBox" class="result-box">
+            <strong id="resultTitle"></strong>
+            <div id="resultContent"></div>
+        </div>
+        
+        <div class="footer">API Status: Running ✅</div>
+    </div>
+
+    <script>
+        async function getToken() {
+            const cookie = document.getElementById('cookieInput').value.trim();
+            const appid = document.getElementById('appIdInput').value.trim();
+            const btn = document.getElementById('submitBtn');
+            const resultBox = document.getElementById('resultBox');
+            const resultTitle = document.getElementById('resultTitle');
+            const resultContent = document.getElementById('resultContent');
+
+            if (!cookie || !appid) {
+                alert("Please enter both Cookies and App ID!");
+                return;
+            }
+
+            btn.disabled = true;
+            btn.innerText = "Processing... Please wait ⏳";
+            resultBox.style.display = "none";
+            resultBox.classList.remove("error-box");
+
+            try {
+                // API Call
+                const response = await fetch('/api/v1/token', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                    body: `cookie=${encodeURIComponent(cookie)}&appid=${encodeURIComponent(appid)}`
+                });
+                
+                const data = await response.json();
+                resultBox.style.display = "block";
+
+                if (data.status === "success") {
+                    resultTitle.innerText = "✅ Token Generated Successfully!";
+                    resultContent.innerHTML = `<span class="token-text">${data.token}</span>`;
+                } else {
+                    resultBox.classList.add("error-box");
+                    resultTitle.innerText = "❌ Error Occurred";
+                    resultContent.innerText = data.message;
+                }
+            } catch (error) {
+                resultBox.style.display = "block";
+                resultBox.classList.add("error-box");
+                resultTitle.innerText = "❌ Network Error";
+                resultContent.innerText = "Failed to connect to server. Check Render logs.";
+            } finally {
+                btn.disabled = false;
+                btn.innerText = "Get Access Token";
+            }
+        }
+    </script>
+</body>
+</html>
+"""
+
+@app.route("/")
+def home():
+    return HTML_PAGE
 
 @app.route("/api/v1/token", methods=["GET", "POST"])
 def index():
@@ -163,9 +273,9 @@ def index():
     app_id = request.values.get("appid")
 
     if not cookie_input:
-        return jsonify({"status": "error", "message": "Thiếu tham số."}), 400
+        return jsonify({"status": "error", "message": "Cookie missing."}), 400
     if not app_id:
-        return jsonify({"status": "error", "message": "Thiếu tham số."}), 400
+        return jsonify({"status": "error", "message": "App ID missing."}), 400
 
     try:
         cookies = change_cookies_fb(cookie_input)
@@ -175,15 +285,16 @@ def index():
         token = change_token(app_id, token)
         return jsonify({
             "status": "success",
-            "token": token,
-            "author": "DichVuRight",
+            "developer": "Raj Mishra",
+            "token": token
         })
     except Exception as e:
-        return jsonify({"status": "error", "message": f"Lỗi: {str(e)}"}), 500
+        return jsonify({"status": "error", "message": f"{str(e)}"}), 500
 
-
+# ==========================================
+# RUN SERVER
+# ==========================================
 if __name__ == "__main__":
     host = os.getenv("HOST", "0.0.0.0")
     port = int(os.getenv("PORT", "8000"))
-    app.run(host=host, port=port, debug=True)
-
+    app.run(host=host, port=port, debug=False)
